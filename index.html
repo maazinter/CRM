@@ -3834,10 +3834,13 @@
                                             const hasApproved = breakRequests.find(r => r.userId === u.id && r.shiftDate === todayShiftDate && r.status === 'approved');
                                             const isOnMgrBreak = st.activeBreak?.type === 'manager_approved';
                                             return `
-                                                <tr class="hover:bg-white/5 transition">
+                                                <tr onclick="openAgentBreakReportModal('${u.id}')" class="hover:bg-white/5 transition cursor-pointer group">
                                                     <td class="px-5 py-3.5">
-                                                        <div class="font-black text-white text-xs">${u.name}</div>
-                                                        <div class="text-[9px] text-slate-400 uppercase font-bold">${u.role}</div>
+                                                        <div class="font-black text-white text-xs group-hover:text-cyan-400 transition-colors flex items-center gap-1.5">
+                                                            <span>${u.name}</span>
+                                                            <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-slate-500 group-hover:text-cyan-400"></i>
+                                                        </div>
+                                                        <div class="text-[9px] text-slate-400 uppercase font-bold">${u.role} • Click for Full Report</div>
                                                     </td>
                                                     <td class="px-5 py-3.5">
                                                         ${log ? `
@@ -3857,7 +3860,7 @@
                                                         </span>
                                                         ${st.managerMins > 0 ? `<div class="text-[9px] text-indigo-400 font-bold mt-0.5">+${st.managerMins}m Mgr/Meet</div>` : ''}
                                                     </td>
-                                                    <td class="px-5 py-3.5 text-right">
+                                                    <td class="px-5 py-3.5 text-right" onclick="event.stopPropagation()">
                                                         ${isOnMgrBreak ? `
                                                             <button onclick="endAgentManagerBreakByManager('${u.id}', '${u.name.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[10px] font-black uppercase transition">
                                                                 End Mgr Break
@@ -3885,6 +3888,12 @@
         }
 
         // --- AGENT DAY & MONTH BREAK REPORT, RESET & MANUAL ENTRY MODAL ---
+        function isoToISTTimeInput(isoStr) {
+            if (!isoStr) return '';
+            const p = getISTParts(new Date(isoStr));
+            return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+        }
+
         window.openAgentBreakReportModal = (userId, specificDate = null) => {
             if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'manager')) return;
             activeBreakReportUserId = userId;
@@ -3936,8 +3945,8 @@
             const agent = users.find(u => u.id === activeBreakReportUserId);
             if (!agent) return;
 
-            document.getElementById('abr-agent-name').textContent = `${agent.name} — Shift & Break Report`;
-            document.getElementById('abr-agent-subtitle').textContent = `${agent.role.toUpperCase()} • IST Shift Governance (8:30 PM – 5:30 AM)`;
+            document.getElementById('abr-agent-name').textContent = `${agent.name} — Shift & Break Dashboard`;
+            document.getElementById('abr-agent-subtitle').textContent = `${agent.role.toUpperCase()} • Full Day/Month Report & Manual Manager Controls (IST)`;
 
             const dayBtn = document.getElementById('abr-tab-day-btn');
             const monthBtn = document.getElementById('abr-tab-month-btn');
@@ -3957,17 +3966,24 @@
                 const breaks = Array.isArray(log?.breaks) ? log.breaks : [];
                 const remainingMins = Math.max(0, Math.round((80 - st.personalMins) * 10) / 10);
 
+                const loginInputVal = log?.loginTime ? isoToISTTimeInput(log.loginTime) : '20:30';
+                const logoutInputVal = log?.logoutTime ? isoToISTTimeInput(log.logoutTime) : '';
+
                 body.innerHTML = `
-                    <!-- Date Picker & Reset Controls -->
+                    <!-- Date Picker & Day Reset to Default Controls -->
                     <div class="glass-card p-5 rounded-2xl border border-white/10 flex flex-wrap justify-between items-center gap-4">
                         <div class="flex items-center gap-3">
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Select Shift Date:</label>
                             <input type="date" value="${activeBreakReportDate}" onchange="changeAgentBreakReportDate(this.value)" class="px-4 py-2 glass-input rounded-xl text-xs font-black text-white outline-none">
                         </div>
                         <div class="flex flex-wrap items-center gap-2.5">
-                            <button onclick="resetAgentDayBreaks('${agent.id}', '${activeBreakReportDate}')" class="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-black uppercase tracking-wider transition flex items-center gap-2">
-                                <i class="fa-solid fa-rotate-left"></i>
-                                <span>Reset Day Break Time</span>
+                            <button onclick="resetAgentDayBreaks('${agent.id}', '${activeBreakReportDate}')" class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-black uppercase tracking-wider transition flex items-center gap-2">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                                <span>Reset Breaks Only</span>
+                            </button>
+                            <button onclick="resetAgentDayToDefault('${agent.id}', '${activeBreakReportDate}')" class="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-black uppercase tracking-wider transition flex items-center gap-2">
+                                <i class="fa-solid fa-trash-can-arrow-up"></i>
+                                <span>Reset Day to Default</span>
                             </button>
                         </div>
                     </div>
@@ -3985,7 +4001,7 @@
                             <p class="text-[9px] font-bold text-slate-400 mt-0.5">${st.isExceeded ? `Exceeded by +${st.exceededMins}m` : `${remainingMins} mins remaining`}</p>
                         </div>
                         <div class="glass-card p-4 rounded-2xl border border-indigo-500/20 bg-indigo-500/5">
-                            <p class="text-[9px] font-black text-indigo-400 uppercase tracking-widest">Manager Approved</p>
+                            <p class="text-[9px] font-black text-indigo-400 uppercase tracking-widest">Mgr / Team Meet Aux</p>
                             <h4 class="text-base font-black text-indigo-300 mt-1">${st.managerMins} mins</h4>
                             <p class="text-[9px] font-bold text-indigo-400/70 mt-0.5">Exempt / Non-Deductible</p>
                         </div>
@@ -3996,6 +4012,40 @@
                         </div>
                     </div>
 
+                    <!-- Manual Shift Login / Logout Editor -->
+                    <div class="glass-card p-5 rounded-3xl border border-cyan-500/30 bg-cyan-500/5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h4 class="text-xs font-black text-cyan-300 uppercase tracking-widest flex items-center gap-2">
+                                <i class="fa-solid fa-user-clock"></i>
+                                Edit Shift Login & Logout Timings (${activeBreakReportDate} • IST)
+                            </h4>
+                            <span class="text-[10px] text-slate-400 font-semibold">Auto-recalculates Late status (>8:45 PM IST) & Attendance sync</span>
+                        </div>
+                        <form onsubmit="submitManualShiftLoginLogout(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                            <div>
+                                <label class="block text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Login Time (IST)</label>
+                                <input type="time" id="msl-login-time" value="${loginInputVal}" required class="w-full px-3.5 py-2.5 glass-input rounded-xl text-xs font-bold outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Logout Time (IST - Optional)</label>
+                                <input type="time" id="msl-logout-time" value="${logoutInputVal}" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-xs font-bold outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Punctuality Override</label>
+                                <select id="msl-late-override" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-xs font-bold outline-none">
+                                    <option value="auto" class="bg-slate-900" selected>Auto-Detect (8:45 PM Cutoff)</option>
+                                    <option value="ontime" class="bg-slate-900">Force On-Time (0m Late)</option>
+                                    <option value="late" class="bg-slate-900">Force Flagged Late</option>
+                                </select>
+                            </div>
+                            <div>
+                                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-600 hover:opacity-95 text-white font-black text-xs uppercase tracking-wider shadow-neon-cyan transition">
+                                    Save Login/Logout
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
                     <!-- Manual Break Timing Entry Form -->
                     <div class="glass-card p-5 rounded-3xl border border-indigo-500/30 bg-indigo-500/5 space-y-4">
                         <div class="flex items-center justify-between">
@@ -4003,7 +4053,7 @@
                                 <i class="fa-solid fa-plus-circle"></i>
                                 Add Manual Break Timing (${activeBreakReportDate})
                             </h4>
-                            <span class="text-[10px] text-slate-400 font-semibold">Enter IST start & end time or duration manually</span>
+                            <span class="text-[10px] text-slate-400 font-semibold">Enter IST start & end time manually</span>
                         </div>
                         <form onsubmit="submitManualBreakOverride(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
                             <div class="sm:col-span-2">
@@ -4013,7 +4063,8 @@
                                     <option value="dinner_break" class="bg-slate-900">2nd Break • Dinner Break (40m)</option>
                                     <option value="third_break" class="bg-slate-900">3rd Break • Refreshment Break (15m)</option>
                                     <option value="bio_break" class="bg-slate-900">Personal / Bio Break (15m)</option>
-                                    <option value="manager_approved" class="bg-slate-900">Manager Approved Break (Exempt / Unlimited)</option>
+                                    <option value="manager_approved" class="bg-slate-900">Manager Approved Break (Exempt)</option>
+                                    <option value="team_meet" class="bg-slate-900">Team Meet Break (Exempt)</option>
                                 </select>
                             </div>
                             <div>
@@ -4032,20 +4083,21 @@
                         </form>
                     </div>
 
-                    <!-- Detailed Break Entries Table for Selected Day -->
+                    <!-- Detailed Editable Break Entries Table for Selected Day -->
                     <div class="glass-card rounded-3xl border border-white/10 overflow-hidden">
-                        <div class="p-4 bg-slate-950/60 border-b border-white/10">
-                            <h4 class="text-xs font-black text-white uppercase tracking-widest">Logged Break Sessions on ${activeBreakReportDate}</h4>
+                        <div class="p-4 bg-slate-950/60 border-b border-white/10 flex justify-between items-center">
+                            <h4 class="text-xs font-black text-white uppercase tracking-widest">Edit Logged Break Sessions on ${activeBreakReportDate}</h4>
+                            <span class="text-[10px] text-slate-400 font-semibold">Modify times directly & click Save on any row</span>
                         </div>
                         <div class="overflow-x-auto custom-scroll">
-                            <table class="w-full text-left">
+                            <table class="w-full text-left min-w-[680px]">
                                 <thead class="bg-slate-950/80 border-b border-white/10">
                                     <tr>
-                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Break Type</th>
+                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Break Category</th>
                                         <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Start (IST)</th>
                                         <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">End (IST)</th>
                                         <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Duration</th>
-                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Remove</th>
+                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-white/5">
@@ -4053,23 +4105,41 @@
                                         const startMs = new Date(b.startTime).getTime();
                                         const endMs = b.endTime ? new Date(b.endTime).getTime() : Date.now();
                                         const mins = Math.round(((endMs - startMs) / 60000) * 10) / 10;
+                                        const stTimeVal = isoToISTTimeInput(b.startTime);
+                                        const enTimeVal = b.endTime ? isoToISTTimeInput(b.endTime) : '';
+                                        const isExempt = b.type === 'manager_approved' || b.type === 'team_meet';
                                         return `
                                             <tr class="hover:bg-white/5 transition">
-                                                <td class="px-5 py-3 text-xs font-black text-white">
-                                                    ${b.label}
-                                                    ${b.isManualOverride ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[8px] uppercase">Manual</span>' : ''}
+                                                <td class="px-5 py-3">
+                                                    <select id="edit-brk-type-${idx}" class="px-2.5 py-1.5 glass-input rounded-lg text-xs font-bold outline-none">
+                                                        <option value="short_break" class="bg-slate-900" ${b.type === 'short_break' ? 'selected' : ''}>1st Break • Short Break</option>
+                                                        <option value="dinner_break" class="bg-slate-900" ${b.type === 'dinner_break' ? 'selected' : ''}>2nd Break • Dinner Break</option>
+                                                        <option value="third_break" class="bg-slate-900" ${b.type === 'third_break' ? 'selected' : ''}>3rd Break • Refreshment</option>
+                                                        <option value="bio_break" class="bg-slate-900" ${b.type === 'bio_break' ? 'selected' : ''}>Personal / Bio Break</option>
+                                                        <option value="manager_approved" class="bg-slate-900" ${b.type === 'manager_approved' ? 'selected' : ''}>Manager Approved (Exempt)</option>
+                                                        <option value="team_meet" class="bg-slate-900" ${b.type === 'team_meet' ? 'selected' : ''}>Team Meet (Exempt)</option>
+                                                    </select>
                                                 </td>
-                                                <td class="px-5 py-3 text-xs font-mono text-slate-300">${b.startTimeIST}</td>
-                                                <td class="px-5 py-3 text-xs font-mono text-slate-300">${b.endTimeIST || 'Active'}</td>
+                                                <td class="px-5 py-3">
+                                                    <input type="time" id="edit-brk-start-${idx}" value="${stTimeVal}" class="px-2.5 py-1.5 glass-input rounded-lg text-xs font-mono font-bold outline-none">
+                                                </td>
+                                                <td class="px-5 py-3">
+                                                    <input type="time" id="edit-brk-end-${idx}" value="${enTimeVal}" class="px-2.5 py-1.5 glass-input rounded-lg text-xs font-mono font-bold outline-none">
+                                                </td>
                                                 <td class="px-5 py-3 text-center">
-                                                    <span class="px-2.5 py-1 rounded-lg text-xs font-black ${b.type === 'manager_approved' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-white/5 text-cyan-300'}">
+                                                    <span class="px-2.5 py-1 rounded-lg text-xs font-black ${isExempt ? 'bg-indigo-500/20 text-indigo-300' : 'bg-white/5 text-cyan-300'}">
                                                         ${mins} mins
                                                     </span>
                                                 </td>
                                                 <td class="px-5 py-3 text-right">
-                                                    <button onclick="deleteSingleBreakEntry('${agent.id}', '${activeBreakReportDate}', ${idx})" class="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 transition" title="Delete this break">
-                                                        <i class="fa-solid fa-trash text-xs"></i>
-                                                    </button>
+                                                    <div class="flex justify-end gap-2">
+                                                        <button onclick="saveEditedBreakEntry('${agent.id}', '${activeBreakReportDate}', ${idx})" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase transition" title="Save edited break">
+                                                            Save
+                                                        </button>
+                                                        <button onclick="deleteSingleBreakEntry('${agent.id}', '${activeBreakReportDate}', ${idx})" class="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 transition" title="Delete this break">
+                                                            <i class="fa-solid fa-trash text-xs"></i>
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         `;
@@ -4112,7 +4182,7 @@
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Select Month:</label>
                             <input type="month" value="${activeBreakReportMonth}" onchange="changeAgentBreakReportMonth(this.value)" class="px-4 py-2 glass-input rounded-xl text-xs font-black text-white outline-none">
                         </div>
-                        <span class="text-xs font-bold text-slate-400">Click any date row below to edit or reset that day's breaks</span>
+                        <span class="text-xs font-bold text-slate-400">Click any date row below to edit login/logout, edit breaks, or reset that day</span>
                     </div>
 
                     <!-- Monthly Aggregate Stats -->
@@ -4130,7 +4200,7 @@
                             <h4 class="text-xl font-black text-cyan-300 mt-1">${totalPersonalMins} <span class="text-xs font-medium text-slate-500">mins</span></h4>
                         </div>
                         <div class="glass-card p-4 rounded-2xl border border-indigo-500/20 bg-indigo-500/5">
-                            <p class="text-[9px] font-black text-indigo-400 uppercase tracking-widest">Manager Aux Total</p>
+                            <p class="text-[9px] font-black text-indigo-400 uppercase tracking-widest">Mgr / Meet Aux Total</p>
                             <h4 class="text-xl font-black text-indigo-300 mt-1">${totalManagerMins} <span class="text-xs font-medium text-slate-500">mins</span></h4>
                         </div>
                         <div class="glass-card p-4 rounded-2xl border ${excessDaysCount > 3 ? 'border-rose-500/40 bg-rose-500/10' : 'border-emerald-500/20 bg-emerald-500/5'}">
@@ -4153,8 +4223,8 @@
                                         <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Login (IST)</th>
                                         <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Logout (IST)</th>
                                         <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Personal Break</th>
-                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Mgr Approved</th>
-                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Status / Action</th>
+                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Mgr / Meet</th>
+                                        <th class="px-5 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Status / Edit</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-white/5">
@@ -4176,7 +4246,7 @@
                                                 <td class="px-5 py-3.5 text-center text-xs font-bold text-indigo-300">${st.managerMins}m</td>
                                                 <td class="px-5 py-3.5 text-right">
                                                     <span class="text-[10px] font-black uppercase ${st.isExceeded ? 'text-rose-400' : 'text-emerald-400'}">
-                                                        ${st.isExceeded ? `Over (+${st.exceededMins}m)` : 'Within Limit'}
+                                                        ${st.isExceeded ? `Over (+${st.exceededMins}m)` : 'Within Limit'} • Edit →
                                                     </span>
                                                 </td>
                                             </tr>
@@ -4189,6 +4259,183 @@
                 `;
             }
         }
+
+        window.submitManualShiftLoginLogout = async (e) => {
+            e.preventDefault();
+            if (!activeBreakReportUserId || !activeBreakReportDate) return;
+
+            const agent = users.find(u => u.id === activeBreakReportUserId);
+            const loginVal = document.getElementById('msl-login-time').value;
+            const logoutVal = document.getElementById('msl-logout-time').value;
+            const lateOverride = document.getElementById('msl-late-override').value;
+
+            if (!loginVal) return;
+
+            const [lh, lm] = loginVal.split(':').map(Number);
+            const loginCalDate = lh < 12 ? addOneDayYYYYMMDD(activeBreakReportDate) : activeBreakReportDate;
+            const loginIso = `${loginCalDate}T${String(lh).padStart(2, '0')}:${String(lm).padStart(2, '0')}:00+05:30`;
+            const loginObj = new Date(loginIso);
+
+            let logoutIso = null;
+            let logoutTimeIST = null;
+            if (logoutVal) {
+                const [oh, om] = logoutVal.split(':').map(Number);
+                const logoutCalDate = oh < 12 ? addOneDayYYYYMMDD(activeBreakReportDate) : activeBreakReportDate;
+                const lOut = new Date(`${logoutCalDate}T${String(oh).padStart(2, '0')}:${String(om).padStart(2, '0')}:00+05:30`);
+                logoutIso = lOut.toISOString();
+                logoutTimeIST = getISTParts(lOut).time12h;
+            }
+
+            // Calculate minutes past 8:30 PM IST (20:30)
+            const minsSinceStart = getMinutesSinceShiftStartIST(loginObj);
+            let lateByMins = minsSinceStart > 0 ? minsSinceStart : 0;
+            let isLateLogin = lateByMins > 15;
+
+            if (lateOverride === 'ontime') {
+                isLateLogin = false;
+                lateByMins = 0;
+            } else if (lateOverride === 'late') {
+                isLateLogin = true;
+                if (lateByMins <= 15) lateByMins = 16;
+            }
+
+            try {
+                const existingLog = shiftLogs.find(s => s.userId === activeBreakReportUserId && s.shiftDate === activeBreakReportDate);
+                if (existingLog) {
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shift_logs', existingLog.id), {
+                        loginTime: loginObj.toISOString(),
+                        loginTimeIST: getISTParts(loginObj).time12h,
+                        logoutTime: logoutIso,
+                        logoutTimeIST: logoutTimeIST,
+                        lateByMins,
+                        isLateLogin
+                    });
+                } else {
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'shift_logs'), {
+                        userId: activeBreakReportUserId,
+                        userName: agent?.name || 'Agent',
+                        shiftDate: activeBreakReportDate,
+                        loginTime: loginObj.toISOString(),
+                        loginTimeIST: getISTParts(loginObj).time12h,
+                        logoutTime: logoutIso,
+                        logoutTimeIST: logoutTimeIST,
+                        lateByMins,
+                        isLateLogin,
+                        breaks: [],
+                        createdAt: new Date().toISOString()
+                    });
+                }
+
+                // Sync Attendance Calendar record for that date
+                const existingAtt = attendance.find(a => a.userId === activeBreakReportUserId && a.date === activeBreakReportDate);
+                if (existingAtt) {
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', existingAtt.id), {
+                        type: isLateLogin ? 'late' : 'daily',
+                        isLate: isLateLogin,
+                        status: 'approved',
+                        loginTimeIST: getISTParts(loginObj).time12h
+                    });
+                } else {
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'attendance'), {
+                        userId: activeBreakReportUserId,
+                        date: activeBreakReportDate,
+                        status: 'approved',
+                        type: isLateLogin ? 'late' : 'daily',
+                        isLate: isLateLogin,
+                        loginTimeIST: getISTParts(loginObj).time12h,
+                        createdAt: new Date().toISOString()
+                    });
+                }
+
+                showToast("Shift Login/Logout updated & synced ✓");
+            } catch (err) {
+                showToast("Failed to update shift timings");
+            }
+        };
+
+        window.saveEditedBreakEntry = async (userId, shiftDate, breakIdx) => {
+            const log = shiftLogs.find(s => s.userId === userId && s.shiftDate === shiftDate);
+            if (!log || !Array.isArray(log.breaks) || !log.breaks[breakIdx]) return;
+
+            const type = document.getElementById(`edit-brk-type-${breakIdx}`)?.value;
+            const startVal = document.getElementById(`edit-brk-start-${breakIdx}`)?.value;
+            const endVal = document.getElementById(`edit-brk-end-${breakIdx}`)?.value;
+
+            if (!startVal) return;
+
+            const slotInfo = SHIFT_BREAK_SLOTS.find(s => s.id === type);
+            const label = type === 'manager_approved' ? 'Manager Approved Break' : (type === 'team_meet' ? 'Team Meet Break' : (slotInfo?.title || 'Break'));
+            const allowanceMins = slotInfo?.allowanceMins || 0;
+
+            const [sh, sm] = startVal.split(':').map(Number);
+            const startCalDate = sh < 12 ? addOneDayYYYYMMDD(shiftDate) : shiftDate;
+            const startObj = new Date(`${startCalDate}T${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}:00+05:30`);
+
+            let endIso = null;
+            let endTimeIST = null;
+            if (endVal) {
+                const [eh, em] = endVal.split(':').map(Number);
+                const endCalDate = eh < 12 ? addOneDayYYYYMMDD(shiftDate) : shiftDate;
+                const endObj = new Date(`${endCalDate}T${String(eh).padStart(2, '0')}:${String(em).padStart(2, '0')}:00+05:30`);
+                if (endObj <= startObj) {
+                    showToast("End time must be after start time.");
+                    return;
+                }
+                endIso = endObj.toISOString();
+                endTimeIST = getISTParts(endObj).time12h;
+            }
+
+            const updatedBreaks = log.breaks.map((b, idx) => {
+                if (idx === breakIdx) {
+                    return {
+                        ...b,
+                        type,
+                        label,
+                        allowanceMins,
+                        startTime: startObj.toISOString(),
+                        startTimeIST: getISTParts(startObj).time12h,
+                        endTime: endIso,
+                        endTimeIST: endTimeIST,
+                        isManualOverride: true,
+                        editedBy: currentUser.name
+                    };
+                }
+                return b;
+            });
+
+            try {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shift_logs', log.id), {
+                    breaks: updatedBreaks
+                });
+                showToast("Break session updated ✓");
+            } catch (err) {
+                showToast("Failed to save break edits");
+            }
+        };
+
+        window.resetAgentDayToDefault = async (userId, shiftDate) => {
+            const agent = users.find(u => u.id === userId);
+            const confirmed = await showConfirm("Reset Day to Default", `Completely reset ${agent?.name || 'this agent'}'s shift log, login/logout, and all breaks on ${shiftDate} back to default (Not Logged In)?`);
+            if (!confirmed) return;
+
+            try {
+                const logs = shiftLogs.filter(s => s.userId === userId && s.shiftDate === shiftDate);
+                for (const l of logs) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shift_logs', l.id));
+                }
+                const atts = attendance.filter(a => a.userId === userId && a.date === shiftDate && (a.type === 'daily' || a.type === 'late'));
+                for (const a of atts) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', a.id));
+                }
+                const reqs = breakRequests.filter(r => r.userId === userId && r.shiftDate === shiftDate);
+                for (const r of reqs) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'break_requests', r.id));
+                }
+                showToast(`Reset ${shiftDate} completely to default ✓`);
+            } catch (err) {
+                showToast("Failed to reset day");
+            }
+        };
 
         window.resetAgentDayBreaks = async (userId, shiftDate) => {
             const agent = users.find(u => u.id === userId);
